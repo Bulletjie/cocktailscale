@@ -1341,7 +1341,7 @@
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input type="text" id="searchInput" class="search-input" placeholder="Search 235 cocktails or ingredients..." oninput="handleSearchInput()" />
+        <input type="text" id="searchInput" class="search-input" placeholder="Search cocktails or ingredients..." oninput="handleSearchInput()" />
         <button class="search-clear" id="searchClearBtn" onclick="clearSearch()">✕</button>
       </div>
 
@@ -1448,10 +1448,10 @@
           <span id="abvBalanceLabel" style="color: var(--text-tertiary); font-weight: 600;">100% Strength</span>
         </div>
         <div class="abv-pills">
-          <button class="abv-btn active" onclick="setAbvReduction(0, this)">Full 100%</button>
-          <button class="abv-btn" onclick="setAbvReduction(0.25, this)">-25% ABV</button>
-          <button class="abv-btn" onclick="setAbvReduction(0.50, this)">-50% ABV</button>
-          <button class="abv-btn" onclick="setAbvReduction(0.75, this)">-75% ABV</button>
+          <button class="abv-btn abv-level-btn active" onclick="setAbvReduction(0, this)">Full 100%</button>
+          <button class="abv-btn abv-level-btn" onclick="setAbvReduction(0.25, this)">-25% ABV</button>
+          <button class="abv-btn abv-level-btn" onclick="setAbvReduction(0.50, this)">-50% ABV</button>
+          <button class="abv-btn abv-level-btn" onclick="setAbvReduction(0.75, this)">-75% ABV</button>
         </div>
       </div>
 
@@ -1606,7 +1606,7 @@
       <div class="setting-row">
         <div>
           <div style="font-size: 14px; font-weight: 600;">Import Custom Recipe CSV</div>
-          <div style="font-size: 11.5px; color: var(--text-tertiary);">235 recipes built-in; optionally load updated CSV</div>
+          <div style="font-size: 11.5px; color: var(--text-tertiary);"><span id="settingsRecipeCount">235</span> recipes built-in; optionally load updated CSV</div>
         </div>
         <label class="btn-secondary" style="cursor:pointer;">
           Load CSV
@@ -1952,8 +1952,25 @@ function onBleDisconnected() {
 }
 
 let _bleWriteChain = Promise.resolve();
+let _pendingSaverCmd = null;
 function sendBleCommand(cmd) {
   if (!isConnected || !bleCmdChar) return Promise.resolve();
+  if (cmd.startsWith("SAVER:")) {
+    const alreadyQueued = _pendingSaverCmd !== null;
+    _pendingSaverCmd = cmd;
+    if (alreadyQueued) return _bleWriteChain;
+    _bleWriteChain = _bleWriteChain.then(async () => {
+      const latestCmd = _pendingSaverCmd;
+      _pendingSaverCmd = null;
+      if (!latestCmd || !isConnected || !bleCmdChar) return;
+      try {
+        await bleCmdChar.writeValue(new TextEncoder().encode(latestCmd));
+      } catch (e) {
+        console.warn("BLE write error:", e);
+      }
+    });
+    return _bleWriteChain;
+  }
   _bleWriteChain = _bleWriteChain.then(async () => {
     try {
       const encoder = new TextEncoder();
@@ -2113,6 +2130,10 @@ function renderCocktailList() {
 
   document.getElementById("cocktailCountLabel").textContent =
     `Showing ${filtered.length} of ${RECIPES.length} cocktails`;
+  const searchEl = document.getElementById("searchInput");
+  if (searchEl) searchEl.placeholder = `Search ${RECIPES.length} cocktails or ingredients...`;
+  const settingsCountEl = document.getElementById("settingsRecipeCount");
+  if (settingsCountEl) settingsCountEl.textContent = RECIPES.length;
 
   const eqBadge = document.getElementById("equipFilterBadge");
   eqBadge.textContent = filterByEquipment ? `Tools Filter: ON (${myEquipment.size})` : "Tools Filter: Off";
@@ -2191,7 +2212,7 @@ function openCocktail(recipeIndex) {
     customVolEl.value = "";
     customVolEl.classList.remove("active");
   }
-  document.querySelectorAll("#abvModifierCard .abv-pills:last-of-type .abv-btn").forEach((b, i) => b.classList.toggle("active", i === 0));
+  document.querySelectorAll(".abv-level-btn").forEach((b, i) => b.classList.toggle("active", i === 0));
   const abvLbl = document.getElementById("abvBalanceLabel");
   if (abvLbl) abvLbl.textContent = "100% Strength";
   document.getElementById("pourDrinkTitle").textContent = activeCocktail.drink;
@@ -2305,7 +2326,7 @@ function onCustomVolumeInput(rawVal) {
 
 function setAbvReduction(reduction, btnEl) {
   abvReduction = reduction;
-  document.querySelectorAll("#abvModifierCard .abv-pills:last-of-type .abv-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".abv-level-btn").forEach(b => b.classList.remove("active"));
   btnEl.classList.add("active");
   const abvLbl = document.getElementById("abvBalanceLabel");
   if (abvLbl) {
@@ -2395,14 +2416,26 @@ function advanceStep() {
   if (!activeCocktail) return;
   const steps = getAdjustedSteps(activeCocktail);
   if (currentStepIdx < steps.length - 1) {
-    undoTareStack.push(currentWeightGrams);
+    const prevStep = steps[currentStepIdx];
     currentStepIdx++;
+    const nextStep = steps[currentStepIdx];
     stabilityStartMs = null;
-    sendBleCommand("TARE");
-    if (!isConnected) currentWeightGrams = 0;
-    activateCurrentStep(true);
-    showToast("Tared & moved to next step");
+    awaitingNewGlass = isNewGlassAction(nextStep);
+
+    // Only auto-tare when transitioning into a weighed step (or after placing a New Glass)
+    const nextNeedsWeight = nextStep.type !== "Action" && nextStep.type !== "Dash" && nextStep.amount > 0;
+    if (nextNeedsWeight) {
+      undoTareStack.push(currentWeightGrams);
+      sendBleCommand("TARE");
+      if (!isConnected) currentWeightGrams = 0;
+      activateCurrentStep(true);
+      showToast(isNewGlassAction(prevStep) ? "New glass tared — ready to pour" : "Tared & moved to next step");
+    } else {
+      activateCurrentStep(false);
+      showToast(awaitingNewGlass ? "Place new glass on scale to auto-tare" : `Step ${currentStepIdx + 1}: ${nextStep.ingredient}`);
+    }
   } else {
+    awaitingNewGlass = false;
     sendBleCommand("CLEAR");
     showToast(`${activeCocktail.drink} complete — Enjoy!`);
     document.getElementById("ringStatusBanner").textContent = "Cocktail Complete!";
@@ -2524,11 +2557,42 @@ function updateDialVisuals() {
   }
 }
 
+function isNewGlassAction(st) {
+  return st && st.type === "Action" && /new glass/i.test(st.ingredient || "");
+}
+
 function evaluateAutoTare(grams) {
   if (!activeCocktail || !isConnected) return;
   const steps = getAdjustedSteps(activeCocktail);
   const st = steps[currentStepIdx];
-  if (!st || st.amount <= 0) return;
+  if (!st) return;
+
+  // Handle "New Glass" Action step: wait for vessel swap (weight drops near 0 then new glass placed > 25g)
+  if (isNewGlassAction(st)) {
+    if (grams < 5.0) {
+      awaitingNewGlass = true;
+      stabilityStartMs = null;
+      return;
+    }
+    if (awaitingNewGlass && grams >= 25.0) {
+      if (stabilityStartMs === null) {
+        stabilityStartMs = Date.now();
+        lastStableWeight = grams;
+      } else if (Math.abs(grams - lastStableWeight) <= 0.5) {
+        if (Date.now() - stabilityStartMs >= 1500) {
+          stabilityStartMs = null;
+          awaitingNewGlass = false;
+          advanceStep();
+        }
+      } else {
+        stabilityStartMs = Date.now();
+        lastStableWeight = grams;
+      }
+    }
+    return;
+  }
+
+  if (st.amount <= 0) return;
   const targetGrams = st.type === "Ice" ? st.amount : st.amount * st.density;
 
   if (grams >= 0.95 * targetGrams && grams <= 1.05 * targetGrams) {
@@ -2872,8 +2936,7 @@ function importRecipeCsv(event) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = e => {
-    const lines = e.target.result.split(/?
-/).filter(l => l.trim());
+    const lines = e.target.result.split(/\r?\n/).filter(l => l.trim());
     if (lines.length < 2) return;
     const grouped = new Map();
     for (let i = 1; i < lines.length; i++) {
