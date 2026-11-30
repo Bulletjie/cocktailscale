@@ -735,10 +735,10 @@
   }
   .btn-secondary:active { transform: scale(0.96); }
 
-  /* Simulator Slider (Visible when disconnected or testing) */
+  /* Simulator Slider (Now inside Settings Modal) */
   .sim-bar {
     width: 100%;
-    margin-top: 12px;
+    margin-top: 8px;
     padding: 10px 12px;
     border-radius: var(--radius-md);
     background: rgba(0, 122, 255, 0.06);
@@ -916,7 +916,7 @@
   }
 
   /* =========================================================
-     AMBIENT LIGHT MODE VIEW (8 MODES + RAINBOW RAIN)
+     AMBIENT LIGHT MODE VIEW (8 MODES + CUSTOM DUAL COLORS + LOCK)
      ========================================================= */
   .ambient-preview-card {
     border-radius: var(--radius-xl);
@@ -925,6 +925,37 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+  }
+
+  .ambient-top-strip {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .btn-lock-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    background: rgba(255, 255, 255, 0.88);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    transition: all 0.18s ease;
+  }
+  .btn-lock-toggle.locked {
+    background: var(--sys-amber);
+    color: #FFFFFF;
+    border-color: var(--sys-amber);
+    box-shadow: 0 4px 12px rgba(255, 159, 10, 0.35);
   }
 
   .ambient-ring-preview {
@@ -1017,10 +1048,63 @@
   .slider-label-row {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     font-size: 13px;
     font-weight: 600;
     margin-bottom: 6px;
   }
+
+  .dual-color-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .color-slot {
+    background: rgba(245, 245, 247, 0.9);
+    border-radius: 12px;
+    padding: 8px 10px;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+  }
+
+  .color-slot-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+  }
+
+  .color-input-bar {
+    width: 100%;
+    height: 32px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .preset-pills-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+  }
+
+  .preset-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    background: #FFFFFF;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .preset-pill:active { transform: scale(0.95); }
 
   /* =========================================================
      APPLE SHEET MODAL (USER SETTINGS & EQUIPMENT)
@@ -1344,15 +1428,6 @@
           <button class="btn-secondary" id="undoTareBtn" onclick="undoLastTare()">Undo</button>
           <button class="btn-primary" id="nextStepBtn" onclick="advanceStep()">Next Step ›</button>
         </div>
-
-        <!-- Interactive Pour Simulator when Scale is Offline -->
-        <div class="sim-bar" id="simBar">
-          <div class="sim-bar-top">
-            <span>Test Dial & Ring Colors (Scale Offline)</span>
-            <span id="simValLabel">0 g</span>
-          </div>
-          <input type="range" class="sim-slider" id="simSlider" min="0" max="250" step="0.5" value="0" oninput="onSimSlide(this.value)" />
-        </div>
       </div>
 
       <!-- Total Volume & Low-ABV / Strength Adjuster -->
@@ -1395,11 +1470,17 @@
     </section>
 
     <!-- =========================================================
-         VIEW 3: AMBIENT LIGHT MODE (8 MODES INCLUDING RAINBOW RAIN)
+         VIEW 3: AMBIENT LIGHT MODE (8 MODES + CUSTOM COLORS + SCALE LOCK)
          ========================================================= -->
     <section id="ambientView" class="view-hidden">
       <div class="ambient-preview-card glass-card">
-        <div class="ring-status-banner" id="ambientActiveLabel">Rainbow Rain</div>
+        <div class="ambient-top-strip">
+          <div class="ring-status-banner" id="ambientActiveLabel" style="margin-bottom: 0;">Rainbow Rain</div>
+          <button class="btn-lock-toggle" id="scaleLockBtn" onclick="toggleScaleLock()">
+            <span id="scaleLockIcon">🔓</span>
+            <span id="scaleLockText">Scale Unlocked</span>
+          </button>
+        </div>
 
         <div class="ambient-ring-preview">
           <canvas id="ambientCanvas" class="ambient-ring-canvas" width="340" height="340"></canvas>
@@ -1411,16 +1492,37 @@
 
         <div class="ambient-modes-grid" id="ambientModesGrid"></div>
 
-        <!-- Custom Color Picker (Highlighted when Solid Custom Color is active) -->
+        <!-- Custom Mode Colors (Base Glow + Accent / Sparkle Color) -->
         <div class="slider-group" id="customColorRow">
           <div class="slider-label-row">
-            <span>Custom Solid Color</span>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span id="customHexLabel">#FF6E14</span>
-              <button class="btn-secondary" style="padding:3px 10px; font-size:11.5px;" onclick="turnRingOff()">Ring Off</button>
+            <span id="colorEditorTitle">Custom Mode Colors</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button class="btn-secondary" style="padding:3px 9px; font-size:11.5px;" onclick="resetModeDefaultColors()">Reset Mode</button>
+              <button class="btn-secondary" style="padding:3px 9px; font-size:11.5px;" onclick="turnRingOff()">Ring Off</button>
             </div>
           </div>
-          <input type="color" id="solidColorPicker" value="#ff6e14" style="width:100%; height:36px; border:none; border-radius:10px; background:transparent; cursor:pointer;" onchange="onCustomColorChange(this.value)" />
+          <div class="dual-color-grid">
+            <div class="color-slot">
+              <div class="color-slot-head">
+                <span id="primaryColorLabel">Base / Glow</span>
+                <span id="primaryHexLabel">#D4AF37</span>
+              </div>
+              <input type="color" id="primaryColorPicker" class="color-input-bar" value="#d4af37" oninput="onPrimaryColorChange(this.value)" />
+            </div>
+            <div class="color-slot" id="secondaryColorSlot">
+              <div class="color-slot-head">
+                <span id="secondaryColorLabel">Sparkle / Accent</span>
+                <span id="secondaryHexLabel">#FFF8DC</span>
+              </div>
+              <input type="color" id="secondaryColorPicker" class="color-input-bar" value="#fff8dc" oninput="onSecondaryColorChange(this.value)" />
+            </div>
+          </div>
+          <div class="preset-pills-row" id="quickThemePresets">
+            <button class="preset-pill" onclick="applyColorPreset('#0055FF', '#FF2A2A')">Blue + Red Sparkles</button>
+            <button class="preset-pill" onclick="applyColorPreset('#D4AF37', '#FFF8DC')">Classic Gold</button>
+            <button class="preset-pill" onclick="applyColorPreset('#00C853', '#E040FB')">Emerald + Violet</button>
+            <button class="preset-pill" onclick="applyColorPreset('#007AFF', '#64D2FF')">Ice Blue</button>
+          </div>
         </div>
 
         <!-- Ambient Brightness -->
@@ -1442,7 +1544,7 @@
 </div>
 
 <!-- =========================================================
-     USER SETTINGS MODAL (EQUIPMENT SELECTION IN SETTINGS)
+     USER SETTINGS MODAL (EQUIPMENT, WEIGHT TESTER & CALIBRATION)
      ========================================================= -->
 <div class="modal-backdrop" id="settingsModal" onclick="if(event.target===this) closeSettings()">
   <div class="modal-sheet">
@@ -1464,15 +1566,35 @@
       </div>
     </div>
 
-    <!-- Scale Hardware & Calibration -->
+    <!-- Scale Hardware, Weight Tester & Calibration -->
     <div class="settings-section">
-      <div class="settings-sec-title">Scale & LED Ring</div>
+      <div class="settings-sec-title">Scale, Weight Tester & LED Ring</div>
+      <div class="setting-row">
+        <div>
+          <div style="font-size: 14px; font-weight: 600;">Lock Scale (Ambient Coaster Mode)</div>
+          <div style="font-size: 11.5px; color: var(--text-tertiary);">Keep ambient lights on when a glass or bottle sits on the scale</div>
+        </div>
+        <input type="checkbox" id="settingsLockToggle" style="width: 20px; height: 20px; accent-color: var(--sys-amber);" onchange="setScaleLock(this.checked)" />
+      </div>
       <div class="setting-row">
         <div>
           <div style="font-size: 14px; font-weight: 600;">Active Ring Brightness</div>
           <div style="font-size: 11.5px; color: var(--text-tertiary);">Pouring & status brightness (10–220)</div>
         </div>
         <input type="range" min="10" max="220" value="90" style="width: 120px; accent-color: var(--sys-blue);" onchange="sendActiveBrightness(this.value)" />
+      </div>
+      <div class="setting-row" style="flex-direction: column; align-items: stretch;">
+        <div>
+          <div style="font-size: 14px; font-weight: 600;">Weight Tester (Demo Simulator)</div>
+          <div style="font-size: 11.5px; color: var(--text-tertiary);">Simulate pouring weight to test the dial & ring colors</div>
+        </div>
+        <div class="sim-bar" id="simBar">
+          <div class="sim-bar-top">
+            <span>Simulated Scale Weight</span>
+            <span id="simValLabel">0.0 g</span>
+          </div>
+          <input type="range" class="sim-slider" id="simSlider" min="0" max="250" step="0.5" value="0" oninput="onSimSlide(this.value)" />
+        </div>
       </div>
       <div class="setting-row">
         <div>
@@ -1527,7 +1649,7 @@ let RECIPES = [{"drink":"Manhattan","country":"Worldwide","difficulty":"Easy","t
 const DENSITY_REFERENCE = [{"type":"Spirit","category":"40% ABV Spirits (Vodka, Gin, Rum, Tequila, Bourbon)","unit":"ml","density":0.95,"behavior":"Green-Yellow-Red arc; scaled down in Low-ABV mode"},{"type":"Spirit","category":"Liqueurs & Aperitifs (Triple Sec, Campari, Vermouth, Coffee Liqueur)","unit":"ml","density":1.06,"behavior":"Green-Yellow-Red arc; scaled down in Low-ABV mode"},{"type":"Syrup","category":"1:1 Simple Syrup / Agave Nectar","unit":"ml","density":1.23,"behavior":"Green-Yellow-Red arc; high sugar density compensation"},{"type":"Syrup","category":"Rich Syrup (2:1) / Honey Syrup / Cream of Coconut","unit":"ml","density":1.3,"behavior":"Green-Yellow-Red arc; high sugar/fat density compensation"},{"type":"Citrus","category":"Fresh Lime, Lemon, or Grapefruit Juice","unit":"ml","density":1.03,"behavior":"Green-Yellow-Red arc; preserved in Low-ABV mode"},{"type":"Mixer","category":"Soda Water / Fresh Espresso / Water","unit":"ml","density":1.0,"behavior":"Green-Yellow-Red arc; boosted in Keep-Volume / Low-ABV mode"},{"type":"Mixer","category":"Tonic Water / Cola / Pineapple & Orange Juice","unit":"ml","density":1.04,"behavior":"Green-Yellow-Red arc; boosted in Keep-Volume / Low-ABV mode"},{"type":"Ice","category":"Cubed, Cracked, or Crushed Ice","unit":"grams","density":1.0,"behavior":"Cyan/White LED arc; wide tolerance + tap-to-skip option"},{"type":"Dash","category":"Bitters, Saline Drops, or Garnish","unit":"count (0)","density":1.0,"behavior":"Prompt card with Done button (bypasses scale weight)"},{"type":"Action","category":"Stir, Shake, Muddle, or Strain into New Glass","unit":"none (0)","density":1.0,"behavior":"Flashes Cyan/White LED strobe; triggers auto-tare only if \"New Glass\""}];
 
 // =====================================================================
-// BLE CONSTANTS (Matches CocktailScale_v1.1.0.ino (60fps LED Engine))
+// BLE CONSTANTS (Matches CocktailScale_v1.2.0.ino (60fps LED Engine))
 // =====================================================================
 const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
 const WEIGHT_CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
@@ -1556,22 +1678,131 @@ let undoTareStack = [];
 let stabilityStartMs = null;
 let lastStableWeight = null;
 let awaitingNewGlass = false;
+let isScaleLocked = false;
 
-// Ambient Light Modes (8 modes including Rainbow Rain)
+// Ambient Light Modes (8 modes with per-mode customizable colors)
 const AMBIENT_MODES = [
-  { id: "rainbow_rain", fwMode: 5, name: "Rainbow Rain", desc: "Cascading prism droplets falling around the ring", swatch: "linear-gradient(135deg, #FF3B30, #FF9F0A, #34C759, #007AFF, #AF52DE)" },
-  { id: "warm_candle", fwMode: 2, name: "Warm Bar Candle", desc: "Cozy amber lounge flicker", swatch: "radial-gradient(circle, #FFB340, #D96B00)" },
-  { id: "rainbow_swirl", fwMode: 3, name: "Rainbow Swirl", desc: "Smooth continuous spectrum rotation", swatch: "conic-gradient(#FF3B30, #FFCC00, #34C759, #32ADE6, #5856D6, #FF3B30)" },
-  { id: "ocean_breathe", fwMode: 4, name: "Ocean Breathe", desc: "Tranquil deep cyan-blue tidal wave", swatch: "radial-gradient(circle, #32ADE6, #004080)" },
-  { id: "sunset_pulse", fwMode: 6, name: "Golden Sunset Pulse", desc: "Warm coral, gold & rose horizon glow", swatch: "linear-gradient(135deg, #FF5E3A, #FF9500, #FF2D55)" },
-  { id: "northern_lights", fwMode: 7, name: "Aurora / Northern Lights", desc: "Emerald & violet polar ribbons", swatch: "linear-gradient(135deg, #30D158, #00C7BE, #5E5CE6)" },
-  { id: "champagne_sparkle", fwMode: 8, name: "Champagne Sparkle", desc: "Effervescent warm gold effervescence", swatch: "radial-gradient(circle, #FFF3C4, #D4AF37)" },
-  { id: "solid_custom", fwMode: 1, name: "Solid Custom / Off", desc: "Pick any solid color or turn ring off", swatch: "#FF6E14" }
+  {
+    id: "rainbow_rain",
+    fwMode: 5,
+    name: "Rainbow Rain",
+    desc: "Cascading prism droplets falling around the ring",
+    swatch: "linear-gradient(135deg, #FF3B30, #FF9F0A, #34C759, #007AFF, #AF52DE)",
+    defaultPrimary: "#007AFF",
+    defaultSecondary: "#FF2D55",
+    primaryLabel: "Trail Tint",
+    secondaryLabel: "Drop Accent",
+    hasSecondary: false
+  },
+  {
+    id: "warm_candle",
+    fwMode: 2,
+    name: "Warm Bar Candle",
+    desc: "Cozy lounge flicker in any flame color",
+    swatch: "radial-gradient(circle, #FFB340, #D96B00)",
+    defaultPrimary: "#FF8C14",
+    defaultSecondary: "#FFD470",
+    primaryLabel: "Flame Base",
+    secondaryLabel: "Flicker Tip",
+    hasSecondary: true
+  },
+  {
+    id: "rainbow_swirl",
+    fwMode: 3,
+    name: "Rainbow Swirl",
+    desc: "Smooth continuous spectrum rotation",
+    swatch: "conic-gradient(#FF3B30, #FFCC00, #34C759, #32ADE6, #5856D6, #FF3B30)",
+    defaultPrimary: "#FF3B30",
+    defaultSecondary: "#007AFF",
+    primaryLabel: "Spectrum A",
+    secondaryLabel: "Spectrum B",
+    hasSecondary: false
+  },
+  {
+    id: "ocean_breathe",
+    fwMode: 4,
+    name: "Ocean Breathe",
+    desc: "Tranquil dual-tone tidal wave",
+    swatch: "radial-gradient(circle, #32ADE6, #004080)",
+    defaultPrimary: "#003B73",
+    defaultSecondary: "#32ADE6",
+    primaryLabel: "Deep Base",
+    secondaryLabel: "Wave Crest",
+    hasSecondary: true
+  },
+  {
+    id: "sunset_pulse",
+    fwMode: 6,
+    name: "Golden Sunset Pulse",
+    desc: "Warm dual-color horizon pulse",
+    swatch: "linear-gradient(135deg, #FF5E3A, #FF9500, #FF2D55)",
+    defaultPrimary: "#FF3B30",
+    defaultSecondary: "#FF9F0A",
+    primaryLabel: "Horizon Base",
+    secondaryLabel: "Sun Glow",
+    hasSecondary: true
+  },
+  {
+    id: "northern_lights",
+    fwMode: 7,
+    name: "Aurora / Northern Lights",
+    desc: "Flowing dual-color polar ribbons",
+    swatch: "linear-gradient(135deg, #30D158, #00C7BE, #5E5CE6)",
+    defaultPrimary: "#28CD41",
+    defaultSecondary: "#5E5CE6",
+    primaryLabel: "Ribbon A",
+    secondaryLabel: "Ribbon B",
+    hasSecondary: true
+  },
+  {
+    id: "champagne_sparkle",
+    fwMode: 8,
+    name: "Champagne Sparkle",
+    desc: "Twinkling effervescent bubbles over a glowing base",
+    swatch: "radial-gradient(circle, #FFF3C4, #D4AF37)",
+    defaultPrimary: "#D4AF37",
+    defaultSecondary: "#FFF9E6",
+    primaryLabel: "Base Glow",
+    secondaryLabel: "Sparkle Pop",
+    hasSecondary: true
+  },
+  {
+    id: "solid_custom",
+    fwMode: 1,
+    name: "Solid Custom / Off",
+    desc: "Pick any solid color or turn ring off",
+    swatch: "#FF6E14",
+    defaultPrimary: "#FF6E14",
+    defaultSecondary: "#FFFFFF",
+    primaryLabel: "Solid Color",
+    secondaryLabel: "Unused",
+    hasSecondary: false
+  }
 ];
 
-let selectedAmbientId = "rainbow_rain";
+let selectedAmbientId = "champagne_sparkle";
 let ambientBrightness = 45;
-let solidHexColor = "#ff6e14";
+let modeCustomColors = {};
+
+function getModeColors(modeId) {
+  const mode = AMBIENT_MODES.find(m => m.id === modeId) || AMBIENT_MODES[0];
+  if (!modeCustomColors[modeId]) {
+    modeCustomColors[modeId] = {
+      primary: mode.defaultPrimary,
+      secondary: mode.defaultSecondary
+    };
+  }
+  return modeCustomColors[modeId];
+}
+
+function hexToRgb(hex) {
+  const clean = (hex || "#000000").replace("#", "");
+  return {
+    r: parseInt(clean.slice(0, 2), 16) || 0,
+    g: parseInt(clean.slice(2, 4), 16) || 0,
+    b: parseInt(clean.slice(4, 6), 16) || 0
+  };
+}
 
 // =====================================================================
 // INITIALIZATION
@@ -1582,6 +1813,8 @@ window.addEventListener("DOMContentLoaded", () => {
   renderDensityReference();
   renderCocktailList();
   renderAmbientModes();
+  updateColorEditorUI();
+  updateScaleLockUI();
   startAmbientCanvasLoop();
   updateDialVisuals();
 });
@@ -1592,6 +1825,32 @@ function loadSavedPrefs() {
     if (savedEq) myEquipment = new Set(JSON.parse(savedEq));
     filterByEquipment = localStorage.getItem("cs_filter_eq") === "true";
     document.getElementById("filterByEquipToggle").checked = filterByEquipment;
+
+    const savedColors = localStorage.getItem("cs_ambient_colors");
+    if (savedColors) modeCustomColors = JSON.parse(savedColors);
+
+    const savedAmbientId = localStorage.getItem("cs_ambient_id");
+    if (savedAmbientId && AMBIENT_MODES.some(m => m.id === savedAmbientId)) {
+      selectedAmbientId = savedAmbientId;
+    }
+
+    const savedBright = localStorage.getItem("cs_ambient_bright");
+    if (savedBright) {
+      ambientBrightness = parseInt(savedBright, 10) || 45;
+      document.getElementById("ambientBrightSlider").value = ambientBrightness;
+      document.getElementById("ambientBrightLabel").textContent = ambientBrightness;
+    }
+
+    isScaleLocked = localStorage.getItem("cs_scale_locked") === "true";
+  } catch (e) {}
+}
+
+function saveAmbientPrefs() {
+  try {
+    localStorage.setItem("cs_ambient_colors", JSON.stringify(modeCustomColors));
+    localStorage.setItem("cs_ambient_id", selectedAmbientId);
+    localStorage.setItem("cs_ambient_bright", String(ambientBrightness));
+    localStorage.setItem("cs_scale_locked", isScaleLocked ? "true" : "false");
   } catch (e) {}
 }
 
@@ -1601,6 +1860,37 @@ function showToast(msg) {
   el.classList.add("show");
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+}
+
+// =====================================================================
+// SCALE LOCK (KEEPS AMBIENT LIGHTS ON EVEN WHEN WEIGHT IS TRIGGERED)
+// =====================================================================
+function toggleScaleLock() {
+  setScaleLock(!isScaleLocked);
+}
+
+function setScaleLock(locked) {
+  isScaleLocked = !!locked;
+  saveAmbientPrefs();
+  updateScaleLockUI();
+  sendBleCommand(isScaleLocked ? "LOCK:1" : "LOCK:0");
+  if (isScaleLocked) {
+    syncAmbientToScale(true);
+    showToast("Scale Locked · Ambient lights stay on");
+  } else {
+    showToast("Scale Unlocked · Auto-wakes on weight");
+  }
+}
+
+function updateScaleLockUI() {
+  const btn = document.getElementById("scaleLockBtn");
+  const icon = document.getElementById("scaleLockIcon");
+  const txt = document.getElementById("scaleLockText");
+  const chk = document.getElementById("settingsLockToggle");
+  if (btn) btn.classList.toggle("locked", isScaleLocked);
+  if (icon) icon.textContent = isScaleLocked ? "🔒" : "🔓";
+  if (txt) txt.textContent = isScaleLocked ? "Scale Locked" : "Scale Unlocked";
+  if (chk) chk.checked = isScaleLocked;
 }
 
 // =====================================================================
@@ -1635,9 +1925,11 @@ async function toggleBleConnection() {
     const btn = document.getElementById("connectBtn");
     btn.textContent = "Connected";
     btn.classList.add("connected-state");
-    document.getElementById("simBar").style.display = "none";
+
+    await sendBleCommand(isScaleLocked ? "LOCK:1" : "LOCK:0");
+
     const onAmbientTab = !document.getElementById("ambientView").classList.contains("view-hidden");
-    if (onAmbientTab) {
+    if (onAmbientTab || isScaleLocked) {
       syncAmbientToScale(true);
     } else if (!activeCocktail) {
       sendBleCommand("CLEAR");
@@ -1656,7 +1948,6 @@ function onBleDisconnected() {
   const btn = document.getElementById("connectBtn");
   btn.textContent = "Connect";
   btn.classList.remove("connected-state");
-  document.getElementById("simBar").style.display = "block";
   showToast("Scale disconnected");
 }
 
@@ -1745,7 +2036,7 @@ function switchTopTab(tab) {
     } else {
       document.getElementById("browseView").classList.remove("view-hidden");
       document.getElementById("pourView").classList.add("view-hidden");
-      sendBleCommand("CLEAR");
+      if (!isScaleLocked) sendBleCommand("CLEAR");
     }
   } else {
     document.getElementById("browseView").classList.add("view-hidden");
@@ -1865,6 +2156,9 @@ function resetFilters() {
 // CENTRAL POUR DIAL & RECIPE GUIDANCE
 // =====================================================================
 function openStandaloneDial() {
+  if (isScaleLocked) {
+    setScaleLock(false);
+  }
   activeCocktail = null;
   currentStepIdx = 0;
   document.getElementById("pourDrinkTitle").textContent = "Free Weigh Scale";
@@ -1880,6 +2174,9 @@ function openStandaloneDial() {
 }
 
 function openCocktail(recipeIndex) {
+  if (isScaleLocked) {
+    setScaleLock(false);
+  }
   activeCocktail = RECIPES[recipeIndex];
   currentStepIdx = 0;
   abvReduction = 0;
@@ -1932,7 +2229,7 @@ function backToMenu() {
   activeCocktail = null;
   document.getElementById("pourView").classList.add("view-hidden");
   document.getElementById("browseView").classList.remove("view-hidden");
-  sendBleCommand("CLEAR");
+  if (!isScaleLocked) sendBleCommand("CLEAR");
 }
 
 function getAdjustedSteps(cocktail) {
@@ -2253,43 +2550,121 @@ function evaluateAutoTare(grams) {
 }
 
 // =====================================================================
-// AMBIENT LIGHT MODES (8 MODES INCLUDING RAINBOW RAIN)
+// AMBIENT LIGHT MODES (8 MODES + PER-MODE DUAL COLOR CUSTOMIZATION)
 // =====================================================================
+function getModeSwatchStyle(m) {
+  const cols = getModeColors(m.id);
+  if (m.id === "rainbow_rain" || m.id === "rainbow_swirl") return m.swatch;
+  if (m.hasSecondary) {
+    return `radial-gradient(circle, ${cols.secondary} 0%, ${cols.primary} 72%)`;
+  }
+  return cols.primary;
+}
+
 function renderAmbientModes() {
   const grid = document.getElementById("ambientModesGrid");
+  const activeMode = AMBIENT_MODES.find(m => m.id === selectedAmbientId) || AMBIENT_MODES[0];
+  document.getElementById("ambientActiveLabel").textContent = activeMode.name;
+  document.getElementById("ambientCapName").textContent = activeMode.name;
+
   grid.innerHTML = AMBIENT_MODES.map(m => `
     <button class="mode-tile ${m.id === selectedAmbientId ? "active" : ""}" onclick="selectAmbientMode('${m.id}')">
-      <div class="mode-swatch" style="background:${m.swatch};"></div>
+      <div class="mode-swatch" style="background:${getModeSwatchStyle(m)};"></div>
       <div class="mode-name">${m.name}</div>
       <div class="mode-desc">${m.desc}</div>
     </button>
   `).join("");
 }
 
-function selectAmbientMode(id) {
-  selectedAmbientId = id;
-  const mode = AMBIENT_MODES.find(m => m.id === id);
-  document.getElementById("ambientActiveLabel").textContent = mode.name;
-  document.getElementById("ambientCapName").textContent = mode.name;
-  renderAmbientModes();
-  syncAmbientToScale();
+function updateColorEditorUI() {
+  const mode = AMBIENT_MODES.find(m => m.id === selectedAmbientId) || AMBIENT_MODES[0];
+  const cols = getModeColors(selectedAmbientId);
+
+  document.getElementById("colorEditorTitle").textContent = `${mode.name} Colors`;
+  document.getElementById("primaryColorLabel").textContent = mode.primaryLabel;
+  document.getElementById("primaryHexLabel").textContent = cols.primary.toUpperCase();
+  document.getElementById("primaryColorPicker").value = cols.primary;
+
+  const secSlot = document.getElementById("secondaryColorSlot");
+  if (mode.hasSecondary) {
+    secSlot.style.opacity = "1";
+    secSlot.style.pointerEvents = "auto";
+    document.getElementById("secondaryColorLabel").textContent = mode.secondaryLabel;
+    document.getElementById("secondaryHexLabel").textContent = cols.secondary.toUpperCase();
+    document.getElementById("secondaryColorPicker").value = cols.secondary;
+  } else {
+    secSlot.style.opacity = "0.42";
+    secSlot.style.pointerEvents = "none";
+    document.getElementById("secondaryColorLabel").textContent = "Full Spectrum";
+    document.getElementById("secondaryHexLabel").textContent = "AUTO";
+  }
 }
 
-function onCustomColorChange(hex) {
-  solidHexColor = hex;
-  document.getElementById("customHexLabel").textContent = hex.toUpperCase();
-  selectedAmbientId = "solid_custom";
+function selectAmbientMode(id) {
+  selectedAmbientId = id;
+  saveAmbientPrefs();
+  updateColorEditorUI();
   renderAmbientModes();
   syncAmbientToScale(true);
 }
 
+let _colorSyncTimer = null;
+function onPrimaryColorChange(hex) {
+  const cols = getModeColors(selectedAmbientId);
+  cols.primary = hex;
+  document.getElementById("primaryHexLabel").textContent = hex.toUpperCase();
+  saveAmbientPrefs();
+  renderAmbientModes();
+  clearTimeout(_colorSyncTimer);
+  _colorSyncTimer = setTimeout(() => syncAmbientToScale(true), 60);
+}
+
+function onSecondaryColorChange(hex) {
+  const cols = getModeColors(selectedAmbientId);
+  cols.secondary = hex;
+  document.getElementById("secondaryHexLabel").textContent = hex.toUpperCase();
+  saveAmbientPrefs();
+  renderAmbientModes();
+  clearTimeout(_colorSyncTimer);
+  _colorSyncTimer = setTimeout(() => syncAmbientToScale(true), 60);
+}
+
+function applyColorPreset(primaryHex, secondaryHex) {
+  const mode = AMBIENT_MODES.find(m => m.id === selectedAmbientId) || AMBIENT_MODES[0];
+  if (!mode.hasSecondary) {
+    selectedAmbientId = "champagne_sparkle";
+  }
+  const cols = getModeColors(selectedAmbientId);
+  cols.primary = primaryHex;
+  cols.secondary = secondaryHex;
+  saveAmbientPrefs();
+  updateColorEditorUI();
+  renderAmbientModes();
+  syncAmbientToScale(true);
+}
+
+function resetModeDefaultColors() {
+  const mode = AMBIENT_MODES.find(m => m.id === selectedAmbientId) || AMBIENT_MODES[0];
+  modeCustomColors[selectedAmbientId] = {
+    primary: mode.defaultPrimary,
+    secondary: mode.defaultSecondary
+  };
+  saveAmbientPrefs();
+  updateColorEditorUI();
+  renderAmbientModes();
+  syncAmbientToScale(true);
+  showToast(`Reset ${mode.name} colors`);
+}
+
 function turnRingOff() {
   selectedAmbientId = "solid_custom";
-  document.getElementById("customHexLabel").textContent = "OFF";
+  modeCustomColors["solid_custom"] = { primary: "#000000", secondary: "#000000" };
+  updateColorEditorUI();
+  document.getElementById("primaryHexLabel").textContent = "OFF";
   document.getElementById("ambientActiveLabel").textContent = "Ring Off";
   document.getElementById("ambientCapName").textContent = "Ring Off";
   renderAmbientModes();
-  sendBleCommand("SAVER:0:0,0,0:0");
+  sendBleCommand("SAVER:0:0,0,0:0:0,0,0");
   sendBleCommand("AMBIENT_NOW");
   showToast("LED Ring turned off");
 }
@@ -2298,22 +2673,19 @@ let _ambientBrightTimer = null;
 function onAmbientBrightness(val) {
   ambientBrightness = parseInt(val, 10);
   document.getElementById("ambientBrightLabel").textContent = ambientBrightness;
+  saveAmbientPrefs();
   clearTimeout(_ambientBrightTimer);
   _ambientBrightTimer = setTimeout(() => syncAmbientToScale(true), 90);
 }
 
 function syncAmbientToScale(previewNow = true) {
-  const mode = AMBIENT_MODES.find(m => m.id === selectedAmbientId);
-  let r = 255, g = 110, b = 20;
-  if (selectedAmbientId === "solid_custom") {
-    r = parseInt(solidHexColor.slice(1, 3), 16);
-    g = parseInt(solidHexColor.slice(3, 5), 16);
-    b = parseInt(solidHexColor.slice(5, 7), 16);
-  } else if (selectedAmbientId === "sunset_pulse") {
-    r = 255; g = 85; b = 35;
-  }
-  const effectiveFwMode = (selectedAmbientId === "solid_custom" && r === 0 && g === 0 && b === 0) ? 0 : mode.fwMode;
-  sendBleCommand(`SAVER:${effectiveFwMode}:${r},${g},${b}:${ambientBrightness}`);
+  const mode = AMBIENT_MODES.find(m => m.id === selectedAmbientId) || AMBIENT_MODES[0];
+  const cols = getModeColors(selectedAmbientId);
+  const p = hexToRgb(cols.primary);
+  const s = hexToRgb(cols.secondary);
+  const effectiveFwMode = (selectedAmbientId === "solid_custom" && p.r === 0 && p.g === 0 && p.b === 0) ? 0 : mode.fwMode;
+
+  sendBleCommand(`SAVER:${effectiveFwMode}:${p.r},${p.g},${p.b}:${ambientBrightness}:${s.r},${s.g},${s.b}`);
   if (previewNow && !activeCocktail) {
     sendBleCommand("AMBIENT_NOW");
   }
@@ -2330,13 +2702,26 @@ function startAmbientCanvasLoop() {
     hue: (i * 24) % 360
   }));
 
+  // Independent random twinkle phases so Champagne Sparkle pops in place instead of rotating
+  const sparkleSeeds = Array.from({ length: NUM_LEDS }, (_, i) => ({
+    phase: ((i * 73) % 90) * 0.17,
+    rate: 2.6 + ((i * 37) % 11) * 0.35
+  }));
+
+  function lerpChannel(a, b, t) {
+    return Math.round(a + (b - a) * t);
+  }
+
   function frame(now) {
     const t = now * 0.001;
     ctx.clearRect(0, 0, 340, 340);
     const cx = 170, cy = 170, radius = 148;
-    const alpha = Math.max(0.25, ambientBrightness / 180);
+    const alpha = Math.max(0.28, ambientBrightness / 180);
 
-    // Compute 90 LED colors for current mode
+    const cols = getModeColors(selectedAmbientId);
+    const p = hexToRgb(cols.primary);
+    const s = hexToRgb(cols.secondary);
+
     const ledColors = new Array(NUM_LEDS).fill("rgba(40,40,45,0.4)");
 
     if (selectedAmbientId === "rainbow_rain") {
@@ -2354,9 +2739,12 @@ function startAmbientCanvasLoop() {
         ledColors[i] = trail[i] || `rgba(30, 32, 40, 0.45)`;
       }
     } else if (selectedAmbientId === "warm_candle") {
-      const flicker = 0.72 + 0.28 * Math.sin(t * 7.5) * Math.cos(t * 4.3);
       for (let i = 0; i < NUM_LEDS; i++) {
-        ledColors[i] = `rgba(255, ${Math.round(125 * flicker)}, 20, ${alpha})`;
+        const flicker = 0.5 + 0.5 * Math.sin(t * 7.2 + i * 0.45) * Math.cos(t * 4.1 - i * 0.2);
+        const r = lerpChannel(p.r * 0.6, s.r, flicker);
+        const g = lerpChannel(p.g * 0.6, s.g, flicker);
+        const b = lerpChannel(p.b * 0.6, s.b, flicker);
+        ledColors[i] = `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
     } else if (selectedAmbientId === "rainbow_swirl") {
       for (let i = 0; i < NUM_LEDS; i++) {
@@ -2364,28 +2752,43 @@ function startAmbientCanvasLoop() {
         ledColors[i] = `hsla(${hue}, 92%, 56%, ${alpha})`;
       }
     } else if (selectedAmbientId === "ocean_breathe") {
-      const wave = 0.55 + 0.45 * Math.sin(t * 2.1);
       for (let i = 0; i < NUM_LEDS; i++) {
-        ledColors[i] = `rgba(0, ${Math.round(165 * wave)}, ${Math.round(255 * wave)}, ${alpha})`;
+        const wave = 0.5 + 0.5 * Math.sin((i / NUM_LEDS) * Math.PI * 4 - t * 2.2);
+        const r = lerpChannel(p.r, s.r, wave);
+        const g = lerpChannel(p.g, s.g, wave);
+        const b = lerpChannel(p.b, s.b, wave);
+        ledColors[i] = `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
     } else if (selectedAmbientId === "sunset_pulse") {
       for (let i = 0; i < NUM_LEDS; i++) {
-        const hue = 12 + 24 * Math.sin((i / NUM_LEDS) * Math.PI * 2 + t * 1.8);
-        ledColors[i] = `hsla(${hue}, 96%, 56%, ${alpha})`;
+        const mix = 0.5 + 0.5 * Math.sin((i / NUM_LEDS) * Math.PI * 2 + t * 1.8);
+        const r = lerpChannel(p.r, s.r, mix);
+        const g = lerpChannel(p.g, s.g, mix);
+        const b = lerpChannel(p.b, s.b, mix);
+        ledColors[i] = `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
     } else if (selectedAmbientId === "northern_lights") {
       for (let i = 0; i < NUM_LEDS; i++) {
-        const hue = 145 + 65 * Math.sin((i / NUM_LEDS) * Math.PI * 3 - t * 2.2);
-        ledColors[i] = `hsla(${hue}, 88%, 52%, ${alpha})`;
+        const mix = 0.5 + 0.5 * Math.sin((i / NUM_LEDS) * Math.PI * 3 - t * 2.2);
+        const r = lerpChannel(p.r, s.r, mix);
+        const g = lerpChannel(p.g, s.g, mix);
+        const b = lerpChannel(p.b, s.b, mix);
+        ledColors[i] = `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
     } else if (selectedAmbientId === "champagne_sparkle") {
       for (let i = 0; i < NUM_LEDS; i++) {
-        const spark = Math.sin(i * 19.3 + t * 9.0) > 0.75 ? 1 : 0.35;
-        ledColors[i] = `rgba(255, 224, 130, ${(alpha * spark).toFixed(2)})`;
+        const seed = sparkleSeeds[i];
+        const wave = Math.sin(t * seed.rate + seed.phase);
+        const pop = wave > 0.86 ? Math.pow((wave - 0.86) / 0.14, 1.5) : 0;
+        const r = lerpChannel(p.r, s.r, pop);
+        const g = lerpChannel(p.g, s.g, pop);
+        const b = lerpChannel(p.b, s.b, pop);
+        const ledAlpha = Math.min(1, alpha * (0.45 + 0.55 * pop));
+        ledColors[i] = `rgba(${r}, ${g}, ${b}, ${ledAlpha.toFixed(2)})`;
       }
     } else {
       for (let i = 0; i < NUM_LEDS; i++) {
-        ledColors[i] = solidHexColor;
+        ledColors[i] = `rgba(${p.r}, ${p.g}, ${p.b}, ${alpha})`;
       }
     }
 
@@ -2469,7 +2872,8 @@ function importRecipeCsv(event) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = e => {
-    const lines = e.target.result.split(/\r?\n/).filter(l => l.trim());
+    const lines = e.target.result.split(/?
+/).filter(l => l.trim());
     if (lines.length < 2) return;
     const grouped = new Map();
     for (let i = 1; i < lines.length; i++) {
